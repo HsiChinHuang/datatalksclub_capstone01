@@ -211,13 +211,11 @@ lives in docs/DEPLOYMENT.md. Every operation that requires your own
 GitHub or Render account is marked USER ACTION REQUIRED there; this
 project cannot perform those steps for you.
 
-Live URL: PENDING USER DEPLOYMENT
+Live URL: https://household-power-forecast.onrender.com
 
-The URL slot is intentionally pending: the deployment needs the user's own
-GitHub and Render accounts, and no URL is invented anywhere in this
-repository before that deployment actually happens. Once docs/DEPLOYMENT.md
-steps pass, replace the PENDING USER DEPLOYMENT marker above with the real
-service URL.
+The service is deployed on Render's free tier and was verified live at
+deploy time (the health and prediction endpoints were tested against
+this URL). The cold-start and teardown notes below still apply.
 
 Cold start: the Render free instance sleeps after about 15 minutes without
 traffic; the first request after an idle period can take about a minute.
