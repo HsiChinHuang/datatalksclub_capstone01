@@ -268,3 +268,219 @@ Future work: add 168-hour lags and external weather data; move to
 probabilistic forecasting (quantile or distributional output); add
 residual-based anomaly detection on top of the served predictions;
 extend to multi-horizon forecasts.
+
+## Replication guide (from zero to a running, deployed service)
+
+> This section is organized from the project's final state and describes a
+> standard replication path. It does not record development rework or errors.
+> All account-specific values are placeholders; no API key, token, private
+> key, connection string, internal address or personal data appears here.
+> Goal: let a new member or an AI agent reproduce a structurally similar,
+> runnable and verifiable project.
+
+### 1. Overview and replication scope
+
+- Purpose: predict the next-hour total active power (kWh) of one household
+  from the previous 72 hours of consumption.
+- Core function: a trained LightGBM model served by a Dockerized FastAPI
+  microservice, with an interactive landing page.
+- In scope: data preparation, feature engineering, model training and
+  tuning, serving, containerization, cloud deployment.
+- Out of scope: the development-time issue tracker and orchestration
+  scaffold that are not part of this submission.
+- Fidelity targets (section 10): L1 structurally similar, L2 runnable,
+  L3 file-identical.
+
+### 2. Technology stack and versions
+
+| Category | Technology | Version / lock | Purpose |
+|---|---|---|---|
+| Runtime | Python | 3.12 | execution environment |
+| Package management | pip + requirements.txt | 15 pinned distributions | reproducible dependencies |
+| Modeling | LightGBM; scikit-learn (Ridge, Lasso, RandomForest) | pinned in requirements.txt | model training and comparison |
+| Data | pandas, pyarrow, numpy | pinned in requirements.txt | parquet I/O and feature tables |
+| Serving | FastAPI, uvicorn, pydantic | pinned in requirements.txt | web service and validation |
+| Notebook | ipykernel, nbconvert, matplotlib, seaborn | pinned in requirements.txt | analysis and plots |
+| Container | Docker (python:3.12-slim base) | Dockerfile | service image |
+| Cloud | Render free web service (Docker runtime) | docs/DEPLOYMENT.md | hosting |
+| Tests | unittest (tests/capstone) | - | API contract tests |
+
+### 3. Architecture and data flow
+
+- Request flow: a client POSTs `/predict` with `last_timestamp` plus four
+  72-length hourly series (gap, sub1, sub2, sub3, oldest to newest); the
+  service rebuilds a 72-row hourly frame, calls `build_features`
+  (src/features.py), selects the final feature row, runs the LightGBM model
+  and returns the predicted kWh, the prediction timestamp and the model name.
+- Feature layer: src/features.py derives 34 features from the raw channels -
+  current values, lags (1, 2, 3, 6, 12, 24, 48 hours), 24h and 72h rolling
+  statistics, calendar sin/cos encodings (hour, day-of-week, month), a
+  weekend flag, two hour-by-weekend interactions and an unmetered-load
+  residual. Training and serving share this single source.
+- Key algorithm: gradient-boosted trees (LightGBM) for the final model;
+  linear (Ridge, Lasso) and tree (RandomForest) comparators; a persistence
+  baseline for sanity. Hyperparameters are tuned with RandomizedSearchCV
+  over TimeSeriesSplit; the choice is frozen on the validation split and the
+  test split is scored once.
+- External dependencies: the UCI household power dataset (data source) and
+  Render (hosting). There is no database, message queue or third-party API.
+
+### 4. File manifest
+
+| Path | Responsibility | Key output / export | Required |
+|---|---|---|---|
+| README.md | documentation, rubric map, this guide | - | yes |
+| notebook.ipynb | executed analysis: data prep, EDA, feature importance, model selection and tuning | - | yes |
+| phase0_check.py | download, clean and aggregate the raw UCI archive to hourly | data/hourly.parquet | yes |
+| src/features.py | the single feature source for training and serving | build_features, feature_columns | yes |
+| train.py | train the final model and save the payload | models/model.joblib | yes |
+| predict.py | FastAPI service (/, /health, /predict, /docs) and landing page | web service | yes |
+| requirements.txt | pinned runtime dependencies | - | yes |
+| Dockerfile, .dockerignore | container build definition | image | yes |
+| data/hourly.parquet | committed hourly dataset (34,589 rows) | - | yes |
+| models/model.joblib | committed trained payload (model + metadata) | - | yes |
+| docs/DEPLOYMENT.md | user deployment runbook | - | yes |
+| CAPSTONE-PLAN.md | planning snapshot (historical) | - | optional |
+| tests/capstone/test_predict_api.py | API contract tests | - | optional |
+| scripts/capstone/check_readme_example.py | validates the README example payload | - | optional |
+| scripts/capstone/docker_smoke.py | container smoke helper | - | optional |
+| .gitignore | version-control exclusions | - | yes |
+
+### 5. Environment and configuration
+
+- No environment variables or secrets are required. The service runs with
+  zero configuration: the dataset and the trained model are committed, and
+  the request contract is fixed in code.
+- Account-specific values are placeholders and must never be committed as
+  real values: `<YOUR_GITHUB_REPO>` for the repository remote and
+  `<RENDER_SERVICE>` for the cloud service name.
+- There is no `.env` file in this project; do not add one carrying real
+  tokens.
+
+### 6. Staged replication flow
+
+Each stage lists its goal, command template, output and acceptance check.
+
+#### Stage 0 - Prerequisites
+- Goal: a clean machine.
+- Prerequisites: Python 3.12, git; Docker for the container and cloud stages.
+- Accept: `python --version` reports 3.12.x.
+
+#### Stage 1 - Obtain the code
+- Goal: the project tree on disk.
+- Command: `git clone <YOUR_GITHUB_REPO>` then `cd <PROJECT_DIR>`.
+- Output: the committed files listed in section 4.
+- Accept: the directory contains README.md, train.py, predict.py and src/.
+
+#### Stage 2 - Environment
+- Goal: an isolated interpreter with the pinned dependencies.
+- Command: `python -m venv .venv`; activate it (Windows
+  `.venv\Scripts\activate`, macOS/Linux `source .venv/bin/activate`);
+  `pip install -r requirements.txt`.
+- Output: a virtual environment with the 15 pinned packages.
+- Accept: `pip install` completes without errors.
+
+#### Stage 3 - Data
+- Goal: the hourly dataset.
+- Command: `python phase0_check.py`.
+- Input: the UCI raw archive (downloaded automatically if absent).
+- Output: data/hourly.parquet (about 34,589 hourly rows).
+- Accept: the script prints the hourly row count and the missing-segment
+  summary; data/hourly.parquet exists.
+
+#### Stage 4 - Features and training
+- Goal: the trained model payload.
+- Command: `python train.py`.
+- Output: models/model.joblib (LightGBM model plus metadata); roughly 10 to
+  20 minutes on typical hardware.
+- Accept: the script prints the comparison metrics; the payload's
+  feature_names equal src.features.feature_columns.
+
+#### Stage 5 - Serve
+- Goal: the web service running locally.
+- Command: `uvicorn predict:app --port 8000`.
+- Output: a local service on port 8000.
+- Accept: http://127.0.0.1:8000/health returns the status JSON; `/docs`
+  loads; `/` shows the landing page.
+
+#### Stage 6 - Verify
+- Goal: confidence in the contract and the numbers.
+- Command: `python -m unittest tests.capstone.test_predict_api`.
+- Accept: the tests pass; a POST /predict with the README example returns
+  the documented kilowatt value.
+
+#### Stage 7 - Containerize
+- Goal: a runnable image.
+- Command: `docker build -t household-power-forecast .` then
+  `docker run --rm -p 8000:8000 household-power-forecast`.
+- Accept: the container starts and its /health returns ok.
+
+#### Stage 8 - Deploy to cloud (Render)
+- Goal: a public URL for testing.
+- Steps: push the repository to <YOUR_GITHUB_REPO>; create a Render web
+  service from that repository with the Docker runtime on a free instance;
+  follow docs/DEPLOYMENT.md for the exact dashboard steps.
+- Accept: the live URL's /health and /predict respond.
+
+#### Stage 9 - Final acceptance
+- Run the checklist in section 8.
+
+### 7. Command templates
+
+```bash
+# obtain and enter the project
+git clone <YOUR_GITHUB_REPO>
+cd <PROJECT_DIR>
+
+# isolated environment with pinned dependencies
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# data, train, serve (this project needs no .env and no secrets)
+python phase0_check.py             # -> data/hourly.parquet
+python train.py                    # -> models/model.joblib
+uvicorn predict:app --port 8000    # local service
+
+# container
+docker build -t household-power-forecast .
+docker run --rm -p 8000:8000 household-power-forecast
+
+# cloud deploy: push to <YOUR_GITHUB_REPO>, then create a Render web
+# service (Docker runtime). See docs/DEPLOYMENT.md. Do not commit tokens.
+```
+
+### 8. Acceptance checklist
+
+- [ ] dependencies install cleanly (`pip install -r requirements.txt`)
+- [ ] `phase0_check.py` produces data/hourly.parquet
+- [ ] `train.py` produces models/model.joblib
+- [ ] the service serves; /health, /docs and / respond
+- [ ] `tests/capstone` tests pass
+- [ ] `docker build` and `docker run` succeed; container /health is ok
+- [ ] (optional) the Render deployment responds on its live URL
+- [ ] no secret, token, private key or personal data is committed
+
+### 9. Security and redaction rules
+
+- This project ships no secrets: no API key, token, cookie, private key,
+  connection string, internal IP or personal data is required or stored.
+- Account-specific values use placeholders (`<YOUR_GITHUB_REPO>`,
+  `<RENDER_SERVICE>`); never replace them with real tokens in committed
+  files.
+- Before publishing, scan for accidental secrets, for example:
+  `grep -RInE "(api[_-]?key|secret|token|password|BEGIN [A-Z ]*PRIVATE KEY)" .`
+  and review any hit. The committed tree is expected to return nothing.
+
+### 10. Replication fidelity
+
+- L1 (structurally similar): the same directory layout, technology stack
+  and algorithm choices.
+- L2 (runnable): installs, trains, serves and containers on a comparable
+  machine.
+- L3 (file-identical): byte-identical artifacts require the locked versions
+  in requirements.txt, the committed dataset and the committed model
+  payload; exact metric parity also requires the same seed (42) and the
+  same library versions.
+- If the environment, data vintage or hosting provider differs, only L1 or
+  L2 can be guaranteed, not L3.
