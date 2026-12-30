@@ -118,11 +118,13 @@ Prerequisites:
     take about a minute (the platform wakes the instance). This is
     expected free-tier behavior, not a service failure - tell reviewers
     or your submission notes that the first hit may be slow.
-14. Teardown and cost avoidance: when you are done, delete the Render
-    service (dashboard: select the service, open Settings, choose Delete
-    the service) so it cannot consume resources or accrue charges if you
-    ever move off the free tier. Keep the GitHub repository as long as the
-    submission needs it; delete or archive it only afterwards.
+14. Teardown and cost avoidance: keep the Render service available at
+    least until grading is complete - the reviewers need the live URL,
+    just like the GitHub repository. Do not delete it before then. Only
+    after the submission is fully graded, delete the Render service
+    (dashboard: select the service, open Settings, choose Delete the
+    service) so it cannot consume resources or accrue charges; the GitHub
+    repository can be deleted or archived at that point too.
 
 ## Notes on the history reset
 
