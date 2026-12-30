@@ -1,0 +1,21 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Large raw UCI source archive (the committed data/hourly.parquet is the dataset)
+data/household_power_consumption.txt
+
+# Local environment secrets (never commit)
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp

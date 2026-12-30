@@ -1,0 +1,17 @@
+# cap-7 .dockerignore: keeps the docker build context lean (ac3).
+# The raw dataset, the notebook, the estate surfaces and every scratch or
+# secret surface stay out of the transfer; the image stays small.
+data/
+notebook.ipynb
+course-notes/
+machine-learning-zoomcamp/
+.archive/
+docs/
+.venv/
+tmp/
+node_modules/
+dist/
+.git/
+__pycache__/
+tests/
+.env
