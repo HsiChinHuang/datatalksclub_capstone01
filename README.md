@@ -102,15 +102,16 @@ executed notebook (notebook.ipynb sections 2 through 6):
   is_weekend), two hour-x-weekend interactions, and the unmetered_kwh
   residual (gap minus the summed sub-metering channels).
 - Split: chronological 70/15/15 train/validation/test split - no
-  shuffling, because the data is a time series; tuning uses
-  TimeSeriesSplit cross-validation on the validation split.
+  shuffling, because the data is a time series; hyperparameter tuning
+  runs TimeSeriesSplit cross-validation inside the training split, and
+  the validation split is held out for model selection.
 - Models: a persistence baseline (the prediction for hour t+1 equals the
   observed gap value at hour t) plus Ridge, Lasso, RandomForest and
   LightGBM.
-- Tuning and selection: RandomizedSearchCV per model on the validation
-  split (seed 42 everywhere); the winner is chosen by validation RMSE;
-  the test split is evaluated exactly once after validation-based
-  selection.
+- Tuning and selection: RandomizedSearchCV per model on the training
+  split (TimeSeriesSplit CV, seed 42 everywhere); the winner is chosen
+  by validation RMSE; the test split is evaluated exactly once after
+  validation-based selection.
 
 LightGBM best hyperparameters, chosen by validation RMSE from the RandomizedSearchCV search (seed 42): {"colsample_bytree": 1.0, "learning_rate": 0.01, "min_child_samples": 100, "n_estimators": 500, "num_leaves": 31, "subsample": 0.8}
 
@@ -134,8 +135,9 @@ models/model.joblib at documentation-build time, never hand-copied):
   0.4476.
 - Honest seasonal drift note: the test RMSE (0.4476) is lower
   than the validation RMSE (0.5077). This is seasonal drift,
-  not leakage: the validation window ends in late winter (high-load
-  season) while the test period falls in a lower-load season, and every
+  not leakage: the validation window contains a full winter (high-load
+  season, ending in mid-April) while the test period (April to November)
+  falls in a lower-load season, and every
   feature uses only past data (the leakage-boundary argument is written
   up in the executed notebook, sections 7 and 8).
 
@@ -155,7 +157,12 @@ containerized run and the local deployment check).
    skipped for a quick service start.
 4. Start the prediction service: `uvicorn predict:app --port 8000`
 5. Verify: open http://127.0.0.1:8000/health (expect the status JSON) and
-   http://127.0.0.1:8000/docs (interactive API documentation).
+    http://127.0.0.1:8000/docs (interactive API documentation).
+
+Notebook re-execution: the committed notebook is fully executed; it reads
+`data/hourly.parquet` by relative path, so re-run it from the repository
+root (for example headlessly with
+`python -m nbconvert --to notebook --execute --inplace notebook.ipynb`).
 
 ## API
 
@@ -173,8 +180,9 @@ ordered oldest to newest. A wrong length (71 or 73) is rejected with HTTP
 422; the constraint never relaxes.
 
 Example request (the payload below is a real 72-hour segment from the end
-of the dataset, 2010-11-23 through 2010-11-26; the response example under
-it is the measured service answer for that payload):
+of the dataset, 2010-11-23 through 2010-11-26, with the gap values
+rounded to 3 decimals for readability; the response example under it is
+the measured service answer for that payload):
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/predict" \
@@ -296,11 +304,11 @@ extend to multi-horizon forecasts.
 | Category | Technology | Version / lock | Purpose |
 |---|---|---|---|
 | Runtime | Python | 3.12 | execution environment |
-| Package management | pip + requirements.txt | 15 pinned distributions | reproducible dependencies |
+| Package management | pip + requirements.txt | 14 pinned distributions | reproducible dependencies |
 | Modeling | LightGBM; scikit-learn (Ridge, Lasso, RandomForest) | pinned in requirements.txt | model training and comparison |
 | Data | pandas, pyarrow, numpy | pinned in requirements.txt | parquet I/O and feature tables |
 | Serving | FastAPI, uvicorn, pydantic | pinned in requirements.txt | web service and validation |
-| Notebook | ipykernel, nbconvert, matplotlib, seaborn | pinned in requirements.txt | analysis and plots |
+| Notebook | ipykernel, nbconvert, matplotlib | pinned in requirements.txt | analysis and plots |
 | Container | Docker (python:3.12-slim base) | Dockerfile | service image |
 | Cloud | Render free web service (Docker runtime) | docs/DEPLOYMENT.md | hosting |
 | Tests | unittest (tests/capstone) | - | API contract tests |
@@ -377,7 +385,7 @@ Each stage lists its goal, command template, output and acceptance check.
 - Command: `python -m venv .venv`; activate it (Windows
   `.venv\Scripts\activate`, macOS/Linux `source .venv/bin/activate`);
   `pip install -r requirements.txt`.
-- Output: a virtual environment with the 15 pinned packages.
+- Output: a virtual environment with the 14 pinned packages.
 - Accept: `pip install` completes without errors.
 
 #### Stage 3 - Data
@@ -470,7 +478,9 @@ docker run --rm -p 8000:8000 household-power-forecast
   files.
 - Before publishing, scan for accidental secrets, for example:
   `grep -RInE "(api[_-]?key|secret|token|password|BEGIN [A-Z ]*PRIVATE KEY)" .`
-  and review any hit. The committed tree is expected to return nothing.
+  and review any hit. Hits are expected only in prose that discusses
+  secrets (this section, the security rules and the ignore-file
+  comments); confirm each hit is prose, not a real credential.
 
 ### 10. Replication fidelity
 

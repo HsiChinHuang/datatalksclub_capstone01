@@ -100,7 +100,7 @@ print("\n--- Target distribution (Global_active_power, hourly mean) ---")
 print(hourly["Global_active_power"].describe().round(3).to_string())
 
 # ---------- 8. Time coverage check ----------
-expected_hours = (hourly.index.max() - hourly.index.min()).total_seconds() / 3600
+expected_hours = (hourly.index.max() - hourly.index.min()).total_seconds() / 3600 + 1
 print(f"\nTime span       : {hourly.index.min()} -> {hourly.index.max()}")
 print(f"Expected hours  : {expected_hours:,.0f}")
 print(f"Actual rows     : {len(hourly):,}")

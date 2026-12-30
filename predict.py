@@ -224,6 +224,14 @@ def predict(req: PredictRequest) -> PredictResponse:
             status_code=422,
             detail="last_timestamp is not a parseable timestamp",
         ) from exc
+    if pd.isna(last_ts):
+        # pd.Timestamp("NaT") and pd.Timestamp("") parse to NaT without
+        # raising; date_range(end=NaT) would otherwise raise outside the
+        # guard above and surface as HTTP 500 instead of the contractual 422.
+        raise HTTPException(
+            status_code=422,
+            detail="last_timestamp is not a parseable timestamp",
+        )
     index = pd.date_range(end=last_ts, periods=WINDOW, freq="h")
     window = pd.DataFrame(
         {

@@ -1,8 +1,8 @@
-# cap-1 runtime stack: one distribution==version pin per line, alphabetical.
-# Every pin is verified against the installed distribution version by
-# scripts/capstone/check_requirements.py (run from the repo root with
-# .venv\Scripts\python.exe). Runtime dependencies only; transitive deps
-# resolve through the pinned direct dependencies.
+# Pinned dependencies: one distribution==version pin per line, alphabetical.
+# Versions match the installed environment (recorded in the model payload's
+# library_versions); transitive deps resolve through these pinned direct
+# dependencies. The set covers the service runtime, the analysis notebook
+# and the test/smoke helpers.
 fastapi==0.169.1
 httpx==0.29.0
 ipykernel==7.4.0
@@ -16,5 +16,4 @@ pyarrow==27.0.0
 pydantic==2.14.4
 requests==2.34.2
 scikit-learn==1.10.0
-seaborn==0.13.2
 uvicorn==0.58.0

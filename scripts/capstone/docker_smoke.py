@@ -1,21 +1,21 @@
 # scripts/capstone/docker_smoke.py
-"""Container smoke test for the cap-7 predict image (cap-7 ac2).
+"""Container smoke test for the prediction service image.
 
 Runs from the repo root under .venv\\Scripts\\python.exe. The script never
-builds the image: it checks that household-power-predict:cap-7 exists
-first (arm IMAGE_MISSING - the build is the registered ac1 command). It
+builds the image: it checks that the household-power-forecast image
+exists first (arm IMAGE_MISSING - build it with the documented docker
+build command). It
 then finds a free loopback port programmatically (bind 127.0.0.1 port 0,
 retry on the bind race), starts the container publishing
 127.0.0.1:PORT:8000, polls GET /health until 200 within 60 seconds (arm
 HEALTH_TIMEOUT), POSTs the real 72-hour window located at runtime as the
 last contiguous valid segment of data/hourly.parquet on the HOST side
-(cap-6 runtime-window algorithm, no hardcoded timestamps; arm
+(no hardcoded timestamps; arm
 WINDOW_SHORT), asserts status 200 (arm PRED_STATUS), exactly the three
 frozen response keys (arm PRED_KEYS) and a prediction strictly between 0
 and 12 (arm PRED_RANGE), then removes the container on every path with a
 LEFTOVER_CONTAINER re-check. When the Docker daemon is down the script
-prints the DAEMON_DOWN sentinel and exits non-zero - never a silent pass
-(that case routes as test_env, not implementation).
+prints the DAEMON_DOWN sentinel and exits non-zero - never a silent pass.
 """
 import os
 import socket
@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-IMAGE = "household-power-predict:cap-7"
+IMAGE = "household-power-forecast"
 ROOT = Path(__file__).resolve().parents[2]
 PARQUET_PATH = ROOT / "data" / "hourly.parquet"
 REQUIRED_COLUMNS = [
@@ -93,7 +93,7 @@ def find_free_port():
 def locate_last_valid_window():
     """Locate the last contiguous valid 72-hour segment at runtime.
 
-    Host-side reimplementation of the cap-6 fixture algorithm: read
+    Host-side reimplementation of the runtime-window algorithm: read
     data/hourly.parquet (the index is already datetime), drop rows with
     NaN in the four required columns, split the surviving index into
     contiguous hourly runs (consecutive diff exactly 1h), take the last
@@ -144,8 +144,8 @@ def main():
         print(
             "DAEMON_DOWN: the docker CLI cannot reach the Docker daemon "
             "(docker info failed); the container smoke test cannot run. "
-            "Start the Docker daemon and re-run. This failure routes as "
-            "test_env, never a silent pass."
+            "Start the Docker daemon and re-run. This is an "
+            "environment failure, never a silent pass."
         )
         return 1
 
@@ -153,7 +153,7 @@ def main():
     if proc.returncode != 0:
         print(
             "IMAGE_MISSING: image " + IMAGE + " not found; run the "
-            "registered ac1 build first (this script never builds)."
+            "documented build command first (this script never builds)."
         )
         return 1
 
